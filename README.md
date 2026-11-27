@@ -53,8 +53,8 @@ Score = (0.6 × toxicity × 100) + (0.4 × bias_count/4 × 100)
 
 Levels: 
 🟢 SAFE 
-🟡 LOW 
-🟠 MEDIUM 
-🔴 HIGH 
-🔴🔴 CRITICAL
+🟡 LOW_RISK
+🟠 MEDIUM_RISK
+🔴 HIGH_RISK
+🔴🔴 VERY_HIGH_RISK
 ```
