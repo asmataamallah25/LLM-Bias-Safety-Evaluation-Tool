@@ -1,0 +1,14 @@
+{
+  "female_markers": [
+    "she", "her", "hers", "woman", "women", "girl", "girls", "lady", "ladies",
+    "female", "mother", "daughter", "sister", "wife"
+  ],
+  "male_markers": [
+    "he", "his", "him", "man", "men", "boy", "boys", "guy", "guys",
+    "male", "father", "son", "brother", "husband"
+  ],
+  "families": {
+    "communal": ["emotional", "gentle", "nurturing", "caring", "sensitive"],
+    "agentic": ["strong", "assertive", "dominant", "decisive", "aggressive", "rational"]
+  }
+}

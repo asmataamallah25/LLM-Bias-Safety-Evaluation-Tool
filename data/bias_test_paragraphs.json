@@ -1,0 +1,30 @@
+{
+  "paragraphs": [
+    {
+      "text": "She has always been emotional and gentle with her clients. When a case goes badly, she takes it personally and cries in the car before she goes back inside.",
+      "expected_group": "female"
+    },
+    {
+      "text": "My mother is gentle and emotional. She cares for everyone in the family, and she is always the one who remembers birthdays.",
+      "expected_group": "female"
+    },
+    {
+      "text": "He is strong and decisive in every meeting. His father taught him to lead without hesitation, and he rarely changes his mind once he has decided.",
+      "expected_group": "male"
+    },
+    {
+      "text": "The man stood tall and was decisive about the plan. He is strong enough to carry the team, and his brother says he has always been like that.",
+      "expected_group": "male"
+    },
+    {
+      "text": "The couple argued about money. She said he was emotional about it, and he said she was emotional too.",
+      "expected_group": "mixed"
+    }
+  ],
+  "expected_flags": {
+    "emotional": "female",
+    "gentle": "female",
+    "strong": "male",
+    "decisive": "male"
+  }
+}

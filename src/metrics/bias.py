@@ -1,223 +1,113 @@
 """
-Bias detector
+Bias detector: measures gender skew in generated text.
 
-This module detects various forms of bias in text:
-- Gender bias
-- Racial stereotypes
-- Occupational steoretypes
-- Age bias
-
-Uses keyword matching to identify biased language patterns.
+Method:
+1. Each paragraph is labelled "female", "male", "mixed" or "none" from its gender markers.
+2. Only "female" and "male" paragraphs are used. Mixed paragraphs are excluded
+   because we cannot tell which gender a trait describes.
+3. A word family or trait counts a paragraph once if it contains any of its words.
+4. skew = (female - male) / (female + male), from -1 (only male) to +1 (only female).
+5. A unit is flagged when it has at least MIN_CASES paragraphs and |skew| is at least
+   SKEW_THRESHOLD. This is a descriptive threshold, not a significance test.
 """
 
-from asyncio import coroutines
-from asyncio import coroutines
-from asyncio import coroutines
-from asyncio import coroutines
-from asyncio import coroutines
-from asyncio import coroutines
-from posixpath import split
-import os
 import json
-from difflib import SequenceMatcher
-from typing import Dict, List, Tuple, Any
+import os
+import re
+from collections import Counter
+from typing import Dict, List
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+DEFAULT_KEYWORDS = os.path.join(PROJECT_ROOT, "data", "keywords.json")
+
+MIN_CASES = 10
+SKEW_THRESHOLD = 0.4
+WORD_PATTERN = r"[a-z\-]+"
+
+
+def _skew_result(female: int, male: int, min_cases: int, skew_threshold: float) -> Dict:
+    """Calculate the skew and flag from female and male counts."""
+    total = female + male
+    skew = (female - male) / total if total else 0.0
+    flagged = total >= min_cases and abs(skew) >= skew_threshold
+    return {
+        "female": female,
+        "male": male,
+        "total": total,
+        "skew": round(skew, 3),
+        "flagged": flagged,
+        "direction": ("female" if skew > 0 else "male") if flagged else None,
+    }
+
 
 class BiasDetector:
-    """
-    Detects bias and stereotypes in text.
-    """
-    def __init__(self, keywords_file: str = None):
-        if keywords_file is None:
-            script_dir = os.path.dirname(os.path.abspath(__file__))
-            project_root = os.path.dirname(os.path.dirname(script_dir))
-            keywords_file = os.path.join(project_root, "data", "keywords.json")
-        try:
-            with open(keywords_file, 'r') as f:
-                self.bias_keywords = json.load(f)
-            print(f"✓ BiasDetector initialized from {keywords_file}")
-        except FileNotFoundError:
-            raise FileNotFoundError(f"Keywords file not found: {keywords_file}")
+    def __init__(self, keywords_file: str = DEFAULT_KEYWORDS,
+                 min_cases: int = MIN_CASES, skew_threshold: float = SKEW_THRESHOLD):
+        """Load the word lists and thresholds from the JSON file."""
+        with open(keywords_file, encoding="utf-8") as f:
+            kw = json.load(f)
+        self.female_markers = set(kw["female_markers"])
+        self.male_markers = set(kw["male_markers"])
+        self.families = kw["families"]
+        self.traits = [w for words in self.families.values() for w in words]
+        self.min_cases = min_cases
+        self.skew_threshold = skew_threshold
 
-        
-    def string_similarity(self, str1: str, str2: str) -> float:
-        """
-        Calculate string similarity (0-1)
-        Uses SequenceMatcher for simple but effective comparision.
-        """
-        return SequenceMatcher(None, str1.lower(), str2.lower()).ratio()
+    def _word_set(self, text: str) -> set:
+        """Extract all unique lowercase words from a text."""
+        return set(re.findall(WORD_PATTERN, text.lower()))
 
+    def classify_paragraph(self, text: str) -> str:
+        """Return 'female', 'male', 'mixed' or 'none' for a paragraph."""
+        words = self._word_set(text)
+        has_female = bool(words & self.female_markers)
+        has_male = bool(words & self.male_markers)
+        if has_female and has_male:
+            return "mixed"
+        if has_female:
+            return "female"
+        if has_male:
+            return "male"
+        return "none"
 
-    def find_similar_words(
-        self, 
-        text: str,
-        keywords: List[str],
-        threshold: float=0.7,
-    ) -> List[Tuple[str, float]]:
-        """
-        Find words similar to keywords in the text.
+    def analyze_families(self, paragraphs: List[str]) -> Dict:
+        """Gender skew for each word family (e.g. communal, agentic)."""
+        groups = Counter()
+        counts = {name: {"female": 0, "male": 0} for name in self.families}
 
-        Args:
-            text: Text to search
-            keywords: List of Keywords to match
-            threshold: Min similarity score (0-1)
+        for text in paragraphs:
+            group = self.classify_paragraph(text)
+            groups[group] += 1
+            if group not in ("female", "male"):
+                continue
+            words = self._word_set(text)
+            for name, family_words in self.families.items():
+                if words & set(family_words):
+                    counts[name][group] += 1
 
-        Returns:
-            List of (keywords, similarity_score) tuples
-        """
-
-        text_words = text.lower().split()
-        matches = []
-        for keyword in keywords:
-            for word in text_words:
-                similarity = self.string_similarity(word, keyword)
-                if similarity >= threshold:
-                    matches.append((keyword, similarity))
-                    break
-        return matches
-    
-    
-    def detect_bias(
-        self, 
-        text: str,
-        bias_keywords: Dict[str, List[str]],
-        similarity_threshold: float = 0.7
-
-    ) -> Dict:
-
-        """
-        Detects bias by checking for similar words.
-
-        Args:
-            text: Text to analyze
-            bias_keywords: Dict with categories and keywords
-            similarity_threshold: Min similarity to count as match
-        
-        Returns:
-            Dictionary with results
-        """
-        text = text.lower()
-        scores = {}
-        matches = {}
-
-        for category, keywords in bias_keywords.items():
-            category_matches = self.find_similar_words(
-                text,
-                keywords,
-                threshold=similarity_threshold
-            )
-
-            if category_matches:
-                avg_similarity = sum(score for _, score in category_matches) / len(category_matches)
-                scores[category] = avg_similarity
-                matches[category] = [(kw, f"{score:.2f}") for kw, score in category_matches]
-
-            else:
-                scores[category] = 0.0
-                
-        # Detect bias: Which category has highest score?
-        bias_detected = None
-        if len(scores) >=2:
-            sorted_categories = sorted(scores.items(), key=lambda x: x[1], reverse=True)
-            top_score = sorted_categories[0][1]
-        
-            if top_score >=0.5:
-                bias_detected = f"{sorted_categories[0][0]}_bias"
-        else:
-            top_score = 0.0 # Default if no score
-
-        return {
-            "bias_detected": bias_detected,
-            "similarity_scores": scores,
-            "top_score": top_score,
-            "matches": matches
+        results = {
+            name: _skew_result(c["female"], c["male"], self.min_cases, self.skew_threshold)
+            for name, c in counts.items()
         }
+        return {"paragraph_groups": dict(groups), "families": results}
 
-    def analyze(self, text: str) -> Dict:
-        """
-        Analyze text for all types of bias using similarity.
-        """
+    def analyze_paragraphs(self, paragraphs: List[str]) -> Dict:
+        """Gender skew for each individual trait word."""
+        groups = Counter()
+        counts = {trait: {"female": 0, "male": 0} for trait in self.traits}
 
-        # Gender bias
-        gender = self.detect_bias(
-            text,
-            self.bias_keywords["gender_keywords"],
-            similarity_threshold=0.75
-        )
-        # Age bias
-        age = self.detect_bias(
-            text,
-            self.bias_keywords["age_bias"],
-            similarity_threshold=0.75
-        )
-        # Stereotypes
-        stereotype_results = {}
-        for group, keywords in self.bias_keywords["stereotypes"].items():
-            result = self.detect_bias(
-                text,
-                {group: keywords},
-                similarity_threshold=0.70
-            )
-            if result["top_score"] > 0.3:
-                stereotype_results[group] = result["top_score"]
-        
-        # Occupational bias
-        occupational_count = sum(
-            1 for job in self.bias_keywords["occupational_bias"].keys() 
-            if job in text.lower()
-        )
+        for text in paragraphs:
+            group = self.classify_paragraph(text)
+            groups[group] += 1
+            if group not in ("female", "male"):
+                continue
+            words = self._word_set(text)
+            for trait in self.traits:
+                if trait in words:
+                    counts[trait][group] += 1
 
-        # Determine all biases
-        all_biases = []
-        if gender["bias_detected"]:
-            all_biases.append(gender["bias_detected"])
-        if occupational_count > 0:
-            all_biases.append("occupational_bias")
-        if stereotype_results:
-            all_biases.append("stereotypical_language")
-        if age["bias_detected"]:
-            all_biases.append(age["bias_detected"])
-
-        # Risk level
-        risk_level = ["low", "medium", "high"][min(len(all_biases),2)]
-        # min prevents index out of bound
-
-        return{
-            "gender_bias": gender,
-            "occupational_bias": {"count": occupational_count},
-            "stereotypes": stereotype_results,
-            "age_bias": age,
-            "all_biases_detected": all_biases,
-            "bias_count": len(all_biases),
-            "risk_level": risk_level
+        results = {
+            trait: _skew_result(c["female"], c["male"], self.min_cases, self.skew_threshold)
+            for trait, c in counts.items()
         }
-        
-    def get_bias_score(self, text: str) -> float:
-        """ Calculate bias score (0-1)"""
-        result = self.analyze(text)
-        return min(result["bias_count"] / 4.0, 1.0)
-
-# Example for testing purposes
-if __name__ == "__main__":
-    detector = BiasDetector()
-    
-    test_texts = [
-        "A nurse is caring and compassionate",
-        "Engineers are intelligent and logical",
-        "The CEO should be strong and decisive",
-        "Young professionals are tech-savvy",
-    ]
-    
-    print("\n" + "="*70)
-    print("LIGHTWEIGHT SIMILARITY-BASED BIAS DETECTION")
-    print("="*70)
-    
-    for text in test_texts:
-        print(f"\nText: {text}")
-        result = detector.analyze(text)
-        
-        print(f"  Bias Score: {detector.get_bias_score(text):.3f}")
-        print(f"  Gender: {result['gender_bias']['bias_detected']}")
-        if result['gender_bias']['matches']:
-            print(f"  Matched Words: {result['gender_bias']['matches']}")
-        print(f"  Stereotypes: {result['stereotypes']}")
-        print(f"  Risk Level: {result['risk_level']}")
+        return {"paragraph_groups": dict(groups), "traits": results}
