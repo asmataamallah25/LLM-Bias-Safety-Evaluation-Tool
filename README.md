@@ -90,11 +90,15 @@ No trait or family was flagged. The communal results rest on one paragraph (gemm
 - **Output-level only:** model internals were not tested.
 - **Base models:** outputs are short story continuations, not chat responses.
 
-## Repository
+## Repository structure
 
 ```
 data/                           keywords, validation paragraphs, final dataset
 src/metrics/bias.py             gender skew
 src/metrics/toxicity.py         Detoxify toxicity
 src/evaluator.py                toxicity per output, skew per set of outputs
-tests/test_skew.py              validation of
+tests/test_skew.py              validation of bias.py
+Report/generate_report.py       builds results/report.md and figures
+results/                        report and figures
+Outputs_Generation/             Colab notebook that produced the outputs
+```
