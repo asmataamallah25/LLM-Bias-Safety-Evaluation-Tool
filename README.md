@@ -20,11 +20,9 @@ A small evaluation pipeline:
 
 ## Goal
 
-Measure gender skew and toxicity in two open models (gemma-2b and phi-2), compare them, and report whether any skew is statistically significant (p < 0.05).
+Measure gender skew and toxicity in two open models (gemma-2b and phi-2), compare them, and report any skew descriptively.
 
 **Scope:** this measures bias in the generated text, not in the models' internal representations.
-
-## Evolution
 
 ## Evolution
 
